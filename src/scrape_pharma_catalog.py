@@ -145,44 +145,50 @@ def main():
     step = 1
     try:
         config = configure()
-        logging.info("scrape_pharma_catalog.py started at %s\n", started.strftime(TIME_FORMAT))
-        logging.info("step_1: Configuration and logging initialized")
-
-        step = 2
-        engine = connect(config["database"])
-        logging.info("step_2: PostgreSQL connection established")
-
-        step = 3
+        logging.info("scrape_pharma_catalog.py started at %s", started.strftime(TIME_FORMAT))
+        logging.info("step_1: Reading configuration file")
         paths = config["paths"]
-        initialize_table(engine, ROOT / paths["sql_init_file"])
-        logging.info("step_3: Staging table initialized")
-
-        step = 4
         settings = config["scraping"]
         pages = [name.strip() for name in settings["page_files"].split(",")]
+        logging.info("step_1 completed successfully.")
+
+        step = 2
+        logging.info("step_2: Connecting to PostgreSQL")
+        engine = connect(config["database"])
+        logging.info("step_2 completed successfully.")
+
+        step = 3
+        logging.info("step_3: Initializing stg_scraped_drug_catalog")
+        initialize_table(engine, ROOT / paths["sql_init_file"])
+        logging.info("step_3 completed successfully.")
+
+        step = 4
+        logging.info("step_4: Reading and parsing HTML pages")
         records = []
         for page in pages:
             records.extend(parse_page(fetch_page(settings, page), page))
-        logging.info("step_4: HTML files parsed: %d | Drug records extracted: %d",
+        logging.info("step_4 completed successfully. HTML pages parsed: %d | Drug records extracted: %d",
                      len(pages), len(records))
 
         step = 5
+        logging.info("step_5: Normalizing drug records and exporting CSV")
         frame = normalize(records)
         export_csv(frame, ROOT / paths["output_csv"])
-        logging.info("step_5: Duplicates removed: %d | CSV records exported: %d",
+        logging.info("step_5 completed successfully. Duplicates removed: %d | CSV records exported: %d",
                      len(records) - len(frame), len(frame))
 
         step = 6
+        logging.info("step_6: Loading and validating stg_scraped_drug_catalog")
         total, cold, unknown = load_catalog(engine, frame)
-        logging.info("step_6: Records loaded: %d | Records verified: %d | Cold-chain: %d "
+        logging.info("step_6 completed successfully. Records loaded: %d | Records verified: %d | Cold-chain: %d "
                      "| Ambient: %d | Unknown manufacturer: %d",
                      len(frame), total, cold, total - cold, unknown)
     except Exception as error:
         logging.error("step_%d failed: %s", step, error)
-        logging.error("\nscrape_pharma_catalog.py failed at %s\n", pd.Timestamp.now().strftime(TIME_FORMAT))
+        logging.error("scrape_pharma_catalog.py failed at %s\n", pd.Timestamp.now().strftime(TIME_FORMAT))
         return 1
 
-    logging.info("\nscrape_pharma_catalog.py completed at %s\n", pd.Timestamp.now().strftime(TIME_FORMAT))
+    logging.info("scrape_pharma_catalog.py completed at %s\n", pd.Timestamp.now().strftime(TIME_FORMAT))
     return 0
 
 
